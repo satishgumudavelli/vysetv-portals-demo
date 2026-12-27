@@ -44,6 +44,20 @@ main { padding: 20px 40px 40px; }
 .status { color: #bbb; font-size: 13px; margin: 0 0 14px; min-height: 18px; display: flex; align-items: center; gap: 8px; }
 .status .spin { width: 13px; height: 13px; border: 2px solid #ffffff33; border-top-color: #e5383b; border-radius: 50%; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.undoToast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #2a2a2e; color: #eee; font-size: 13.5px; padding: 10px 10px 10px 16px; border-radius: 8px; display: flex; align-items: center; gap: 14px; box-shadow: 0 4px 16px #0006; z-index: 50; }
+.undoToast button { background: none; border: 0; color: #5cc8ff; font-weight: 700; cursor: pointer; padding: 6px 8px; }
+.undoToast button:hover { text-decoration: underline; }
+#addPortalDialog { background: #1c1c1f; color: #eee; border: 1px solid #ffffff1f; border-radius: 10px; padding: 20px; width: 320px; }
+#addPortalDialog::backdrop { background: #000a; }
+#addPortalDialog h3 { margin: 0 0 4px; }
+#addPortalDialog .dialogMsg { margin: 0 0 14px; color: #999; font-size: 12.5px; }
+#addPortalDialog input { display: block; width: 100%; box-sizing: border-box; background: #ffffff14; border: 1px solid #ffffff1f; border-radius: 7px; color: #eee; padding: 9px 10px; margin-bottom: 8px; font-size: 13.5px; }
+#addPortalDialog .dialogError { color: #e5383b; font-size: 12.5px; margin: 4px 0 0; }
+#addPortalDialog .dialogActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+#addPortalDialog .dialogActions button { background: #ffffff14; border: 0; color: #eee; border-radius: 7px; padding: 8px 14px; cursor: pointer; font-size: 13.5px; }
+#addPortalDialog #apSubmit { background: #e5383b; }
+#addPortalDialog .dialogActions button:hover { filter: brightness(1.15); }
+#addPortalDialog .dialogActions button:disabled { opacity: .6; cursor: default; }
 .status .more { background: #ffffff1f; border: 0; color: #fff; font: 600 12px inherit; font-family: inherit; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
 .status .more:hover { background: #ffffff38; }
 .card.new { animation: pop .3s ease; }
@@ -105,12 +119,30 @@ main { padding: 20px 40px 40px; }
   <div class="bar" id="bar">
     <input type="search" id="search" placeholder="Search portals…" aria-label="Search portals">
     <button data-action="find-portals"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M3 10h14"/></svg>Find portals</button>
+    <button data-action="add-portal"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add portal</button>
     <button data-action="source"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18M15 4v4M8 10v4M16 16v4"/></svg>Source: <span id="sourceLabel">Cloud Vault</span></button>
   </div>
   <div class="status" id="status"></div>
   <div class="grid" id="grid"></div>
   <div class="grid" id="results" hidden></div>
 </main>
+
+<div class="undoToast" id="undoToast" hidden><span id="undoToastMsg"></span><button id="undoToastBtn">Undo</button></div>
+
+<dialog id="addPortalDialog">
+  <form id="addPortalForm">
+    <h3>Add a portal</h3>
+    <p class="dialogMsg">Xtream Codes login from your provider.</p>
+    <input type="text" id="apUrl" placeholder="http://example.com:8080" aria-label="Server URL" required>
+    <input type="text" id="apUser" placeholder="Username" aria-label="Username" required>
+    <input type="password" id="apPass" placeholder="Password" aria-label="Password" required>
+    <p class="dialogError" id="apError" hidden></p>
+    <div class="dialogActions">
+      <button type="submit" formnovalidate data-action="cancel-add-portal">Cancel</button>
+      <button type="submit" id="apSubmit">Add</button>
+    </div>
+  </form>
+</dialog>
 
 <div class="detail" id="detail" hidden>
   <div class="detailHead">
@@ -172,6 +204,19 @@ const cardHtml = (line, isNew = false) => {
     ${btn('copy', 'Copy', 'copy-one')}${btn('star', 'Favorite', 'fav-one', isFav ? 'fav' : '')}</article>`;
 };
 const grid = document.getElementById('grid');
+// Shared undo affordance for anything that removes a favorite — a misclicked star shouldn't
+// need a devtools/localStorage workaround to recover from.
+const undoToast = document.getElementById('undoToast');
+const undoToastMsg = document.getElementById('undoToastMsg');
+const undoToastBtn = document.getElementById('undoToastBtn');
+let undoToastTimer = null;
+function showUndoToast(message, undo) {
+  clearTimeout(undoToastTimer);
+  undoToastMsg.textContent = message;
+  undoToast.hidden = false;
+  undoToastBtn.onclick = () => { undo(); undoToast.hidden = true; };
+  undoToastTimer = setTimeout(() => { undoToast.hidden = true; }, 5000);
+}
 // Stable-sorts favorited cards (by data-key) to the top of a grid container.
 const sortFavoritesFirst = container => {
   const cards = [...container.querySelectorAll('.card')];
@@ -203,6 +248,18 @@ const addToLibrary = line => { const lib = loadLibrary(); lib.push(line); saveLi
 // subscription, no the app's two-way merge (last-write-wins on timestamp); add either if a
 // demo page genuinely needs to stay live-in-step with other devices.
 const ACCOUNT_SERVER = 'https://62-83-94-66.sslip.io';
+
+// This page is served over HTTPS (GitHub Pages enforces it) but Xtream panels are typically
+// http:// only — browsers hard-block that fetch as "mixed content", no client-side workaround
+// exists. Route those specific calls through a small Worker that fetches the panel server-side
+// (not a browser, so mixed-content rules don't apply) and hands the JSON back over HTTPS.
+const MIXED_CONTENT_PROXY = 'https://vysetv-mixed-content-proxy.WORKERS_SUBDOMAIN.workers.dev'; // TODO: replace WORKERS_SUBDOMAIN after `npx wrangler deploy` in vysetv-mixed-content-proxy
+function panelFetch(url, opts) {
+  if (location.protocol === 'https:' && url.startsWith('http://')) {
+    return fetch(`${MIXED_CONTENT_PROXY}/?url=${encodeURIComponent(url)}`, opts);
+  }
+  return fetch(url, opts);
+}
 const AUTH_KEY = 'vysetv_account_auth'; // sessionStorage, not localStorage: closing the tab signs out, same as not leaving a demo page signed into a real account
 let auth = null;
 try { auth = JSON.parse(sessionStorage.getItem(AUTH_KEY) || 'null'); } catch (_) {}
@@ -476,7 +533,7 @@ async function verifyPortal(p) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const res = await fetch(url, { signal: ctrl.signal, headers: { 'Accept': 'application/json,*/*' } });
+    const res = await panelFetch(url, { signal: ctrl.signal, headers: { 'Accept': 'application/json,*/*' } });
     if (!res.ok) return null;
     const root = await res.json();
     const info = root.user_info || root;
@@ -610,6 +667,7 @@ document.getElementById('accountBar').addEventListener('click', async e => {
 const sourceLabel = document.getElementById('sourceLabel');
 document.getElementById('bar').addEventListener('click', e => {
   if (e.target.closest('[data-action="find-portals"]')) findPortals();
+  if (e.target.closest('[data-action="add-portal"]')) openAddPortalDialog();
   if (e.target.closest('[data-action="source"]')) {
     scrapeSource = scrapeSource === 'cloud' ? 'reddit' : 'cloud';
     sourceLabel.textContent = SOURCES[scrapeSource];
@@ -617,6 +675,59 @@ document.getElementById('bar').addEventListener('click', e => {
     getCatalog(); // fire-and-forget: warm the cache so search works without pressing Find portals
     search();
   }
+});
+
+// Mirrors IptvController.addManual() (lib/services/iptv/iptv_controller.dart:466): normalize
+// the URL, require all fields, dedupe by credKey before any network call, then verify against
+// the real panel (verifyPortal already ports IptvClient.login's exact auth check) before adding.
+function normalizePortalUrl(raw) {
+  let s = (raw || '').trim();
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+  while (s.endsWith('/')) s = s.slice(0, -1);
+  return s;
+}
+const addPortalDialog = document.getElementById('addPortalDialog');
+const apUrl = document.getElementById('apUrl');
+const apUser = document.getElementById('apUser');
+const apPass = document.getElementById('apPass');
+const apError = document.getElementById('apError');
+const apSubmit = document.getElementById('apSubmit');
+function openAddPortalDialog() {
+  apUrl.value = ''; apUser.value = ''; apPass.value = '';
+  apError.hidden = true;
+  addPortalDialog.showModal();
+  apUrl.focus();
+}
+document.getElementById('addPortalForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (e.submitter && e.submitter.dataset.action === 'cancel-add-portal') { addPortalDialog.close(); return; }
+  const url = normalizePortalUrl(apUrl.value);
+  const user = apUser.value.trim();
+  const pass = apPass.value.trim();
+  apError.hidden = true;
+  if (!url || !user || !pass) { apError.textContent = 'All fields required'; apError.hidden = false; return; }
+  const credKey = `${user}|${pass}`.toLowerCase();
+  if ([...grid.querySelectorAll('.card')].some(c => c.dataset.cred === credKey)) {
+    apError.textContent = 'Portal already added (same credentials)';
+    apError.hidden = false;
+    return;
+  }
+  apSubmit.disabled = true;
+  apSubmit.textContent = 'Checking…';
+  const v = await verifyPortal({ url, user, pass });
+  apSubmit.disabled = false;
+  apSubmit.textContent = 'Add';
+  if (!v) { apError.textContent = 'Login failed — wrong credentials or dead portal.'; apError.hidden = false; return; }
+  const host = v.url.replace(/^https?:\/\//, '');
+  const library = loadLibrary();
+  library.unshift(`${v.name}|${host}|${v.exp}|${v.active}/${v.max}`);
+  saveLibrary(library);
+  grid.innerHTML = library.map(l => cardHtml(l)).join('');
+  sortFavoritesFirst(grid);
+  search();
+  addPortalDialog.close();
+  setStatus(`Portal added: ${v.name}`);
 });
 
 statusEl.addEventListener('click', e => {
@@ -640,6 +751,16 @@ statusEl.addEventListener('click', e => {
     const credKey = card.dataset.cred;
     if (auth && credKey && accountData[credKey]) {
       pbUpsertPortal(credKey, { ...accountData[credKey], fav: nowFav });
+    }
+    if (!nowFav) {
+      const name = card.querySelector('h2').textContent;
+      showUndoToast(`Removed "${name}" from favorites`, () => {
+        favorites.add(key);
+        saveFavorites();
+        b.classList.add('fav');
+        sortFavoritesFirst(card.parentElement);
+        if (auth && credKey && accountData[credKey]) pbUpsertPortal(credKey, { ...accountData[credKey], fav: true });
+      });
     }
   } else if (b.dataset.action === 'copy-one') {
     const text = [...card.querySelectorAll('.info > :not(.meta)')].map(el => el.textContent.trim()).join('\n');
@@ -683,7 +804,7 @@ const detailFavChannels = new Set(); // `${kind}:${streamId}`, session-only
 
 async function xtreamFetchRaw(portal, action, params = {}) {
   const qs = new URLSearchParams({ username: portal.user, password: portal.pass, action, ...params });
-  const res = await fetch(`${portal.url}/player_api.php?${qs}`, { headers: { Accept: 'application/json,*/*' } });
+  const res = await panelFetch(`${portal.url}/player_api.php?${qs}`, { headers: { Accept: 'application/json,*/*' } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
 }
@@ -901,10 +1022,20 @@ document.getElementById('detail').addEventListener('click', e => {
     return;
   }
   if (e.target.closest('#detailFav')) {
-    const key = detailPortal.favKey;
+    const portal = detailPortal;
+    const key = portal.favKey;
     const nowFav = favorites.has(key) ? (favorites.delete(key), false) : (favorites.add(key), true);
     saveFavorites();
     detailFav.classList.toggle('fav', nowFav);
+    if (!nowFav) {
+      showUndoToast(`Removed "${portal.name}" from favorites`, () => {
+        favorites.add(key);
+        saveFavorites();
+        if (detailPortal === portal) detailFav.classList.add('fav');
+        const card = [...grid.querySelectorAll('.card')].find(c => c.dataset.key === key);
+        if (card) { card.querySelector('[data-action="fav-one"]').classList.add('fav'); sortFavoritesFirst(grid); }
+      });
+    }
     return;
   }
   const tab = e.target.closest('.tab');
