@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VyseTV - Live TV Portals</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  min-height: 100vh; color: #fff; font-family: Inter, system-ui, sans-serif;
+  background:
+    radial-gradient(ellipse 600px 420px at 50% 12%, #2a200c, transparent),
+    radial-gradient(ellipse 800px 450px at 30% 0, #2a1416, transparent),
+    radial-gradient(ellipse 700px 500px at 75% 5%, #2a1416, transparent),
+    radial-gradient(ellipse 600px 500px at 45% 65%, #141a1d, transparent),
+    #050404;
+  background-attachment: fixed;
+}
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+main { padding: 20px 40px 40px; }
+.bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.bar button { display: flex; align-items: center; gap: 7px; background: none; border: 0; color: #bbb; font-family: inherit; font-size: 13px; font-weight: 600; padding: 6px 13px; cursor: pointer; border-radius: 6px; }
+.bar button:hover { background: #ffffff14; }
+.bar input { flex: 1; max-width: 360px; background: #ffffff1f; border: 0; border-radius: 6px; color: #fff; font: inherit; font-size: 13px; padding: 8px 12px; }
+#accountBar input { flex: 0 1 200px; }
+#accountBar .acct-status { color: #9ecbff; font-size: 13px; font-weight: 600; align-self: center; }
+.grid[hidden] { display: none; }
+.grid .count { grid-column: 1 / -1; color: #bbb; font-size: 13px; }
+.bar svg { width: 14px; height: 14px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.card { display: flex; align-items: center; gap: 2px; height: 108px; padding: 0 9px 0 16px; border-radius: 8px; background: #ffffff1f; transition: transform .15s, background .15s; }
+.card:hover { transform: scale(1.02); background: #ffffff38; }
+.info { flex: 1; min-width: 0; }
+.info * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.info h2 { font-size: 15px; font-weight: 700; }
+.url { color: #777; font-size: 11.5px; margin: 4px 0 3px; }
+.cred { color: #ddd; font-size: 11.5px; margin-top: 3px; }
+.meta { color: #bbb; font-size: 11.5px; letter-spacing: .3px; }
+.card button { background: none; border: 0; color: #888; padding: 8px; cursor: pointer; }
+.card button:hover { color: #fff; }
+.card button svg { width: 16px; height: 16px; display: block; }
+.card .fav { color: #ffc531; }
+.card .fav svg { fill: currentColor; }
+.status { color: #bbb; font-size: 13px; margin: 0 0 14px; min-height: 18px; display: flex; align-items: center; gap: 8px; }
+.status .spin { width: 13px; height: 13px; border: 2px solid #ffffff33; border-top-color: #e5383b; border-radius: 50%; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.status .more { background: #ffffff1f; border: 0; color: #fff; font: 600 12px inherit; font-family: inherit; padding: 5px 12px; border-radius: 6px; cursor: pointer; }
+.status .more:hover { background: #ffffff38; }
+.card.new { animation: pop .3s ease; }
+@keyframes pop { from { opacity: 0; transform: translateY(6px); } }
+
+/* -- Channel browser (categories / channels / player), opened by clicking a portal card -- */
+.detail { position: fixed; inset: 0; background: #0a0a0a; display: flex; flex-direction: column; z-index: 10; }
+.detail[hidden] { display: none; }
+.detailHead { display: flex; align-items: center; gap: 18px; padding: 16px 24px; border-bottom: 1px solid #ffffff1a; }
+.detailHead button[data-action="back"] { background: none; border: 0; color: #bbb; font: 600 14px inherit; cursor: pointer; }
+.detailTitle h2 { font-size: 20px; }
+.detailTitle p { color: #999; font-size: 12.5px; margin-top: 2px; }
+.detailTabs { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.detailTabs button { background: none; border: 0; color: #bbb; font: 600 13px inherit; padding: 8px 16px; border-radius: 20px; cursor: pointer; }
+.detailTabs button.active { background: #e5383b; color: #fff; }
+.detailTabs #detailFav { color: #888; font-size: 18px; border-radius: 50%; padding: 6px; width: 34px; height: 34px; }
+.detailTabs #detailFav.fav { color: #ffc531; }
+.detailBody { flex: 1; display: flex; min-height: 0; }
+.detailBody > div { display: flex; flex-direction: column; min-height: 0; }
+.catPane { width: 280px; border-right: 1px solid #ffffff14; }
+.chPane { flex: 1; }
+.paneHead { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 16px 6px; color: #999; font-size: 12px; }
+.paneHead strong { color: #fff; font-size: 14px; }
+.catPane input, .chPane input { margin: 0 16px 10px; background: #ffffff14; border: 0; border-radius: 6px; color: #fff; font: inherit; font-size: 13px; padding: 8px 10px; }
+.catList { flex: 1; overflow-y: auto; }
+.catRow { display: flex; align-items: center; gap: 10px; padding: 9px 16px; cursor: pointer; font-size: 13.5px; color: #ccc; }
+.catRow:hover { background: #ffffff0d; }
+.catRow.active { background: #e5383b24; color: #fff; font-weight: 700; }
+.catRow .n { margin-left: auto; color: #e5383b; font-size: 12px; font-weight: 700; background: #e5383b24; padding: 2px 8px; border-radius: 10px; }
+.chList { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; padding: 14px 16px; align-content: start; }
+.posterCard { cursor: pointer; position: relative; }
+.posterCard .poster { width: 100%; aspect-ratio: 2/3; border-radius: 8px; background: #ffffff1a; object-fit: cover; display: block; transition: transform .15s; }
+.posterCard:hover .poster { transform: scale(1.03); }
+.posterCard .title { margin-top: 6px; font-size: 12.5px; color: #eee; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+.posterCard .fav { position: absolute; top: 6px; right: 6px; background: #000000a0; border: 0; color: #ccc; border-radius: 50%; width: 26px; height: 26px; cursor: pointer; }
+.posterCard .fav.fav-on { color: #ffc531; }
+.posterCard .copyBtn { margin-top: 4px; width: 100%; background: #ffffff1a; border: 0; color: #ccc; font-size: 11px; padding: 4px; border-radius: 5px; cursor: pointer; }
+.posterCard .copyBtn:hover { background: #ffffff33; color: #fff; }
+.backRow { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; color: #ccc; cursor: pointer; font-size: 13.5px; padding: 4px 0 10px; }
+.backRow:hover { color: #fff; }
+.epLabel { grid-column: 1 / -1; color: #999; font-size: 12px; font-weight: 700; margin: 10px 0 -4px; }
+</style>
+</head>
+<body>
+
+<svg hidden>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="7" width="11" height="14" rx="1"/><path d="M5 17V3h11"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2-5.6-3.2L6.4 20l1.3-6.2L3 9.5l6.3-.7z"/></symbol>
+</svg>
+
+<main>
+  <div class="bar" id="accountBar">
+    <input type="email" id="acctEmail" placeholder="Account email" aria-label="Account email">
+    <input type="password" id="acctPassword" placeholder="Password" aria-label="Account password">
+    <button data-action="sign-in">Sign in to account</button>
+    <span id="acctStatus" class="acct-status" hidden></span>
+    <button data-action="sign-out" hidden>Sign out</button>
+  </div>
+  <div class="bar" id="bar">
+    <input type="search" id="search" placeholder="Search portals…" aria-label="Search portals">
+    <button data-action="find-portals"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M3 10h14"/></svg>Find portals</button>
+    <button data-action="source"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18M15 4v4M8 10v4M16 16v4"/></svg>Source: <span id="sourceLabel">Cloud Vault</span></button>
+  </div>
+  <div class="status" id="status"></div>
+  <div class="grid" id="grid"></div>
+  <div class="grid" id="results" hidden></div>
+</main>
+
+<div class="detail" id="detail" hidden>
+  <div class="detailHead">
+    <button data-action="back">&larr; Back</button>
+    <div class="detailTitle">
+      <h2 id="detailName"></h2>
+      <p id="detailSub"></p>
+    </div>
+    <div class="detailTabs">
+      <button id="detailFav" aria-label="Favorite portal">&#9733;</button>
+      <button class="tab active" data-kind="live">Live</button>
+      <button class="tab" data-kind="vod">Movies</button>
+      <button class="tab" data-kind="series">Series</button>
+    </div>
+  </div>
+  <div class="detailBody">
+    <div class="catPane">
+      <div class="paneHead"><strong>Categories</strong><span id="catCount"></span></div>
+      <input type="search" id="catSearch" placeholder="Search categories…">
+      <div class="catList" id="catList"></div>
+    </div>
+    <div class="chPane">
+      <div class="paneHead"><strong id="chTitle">Channels</strong><span id="chCount"></span></div>
+      <input type="search" id="chSearch" placeholder="Search in category…">
+      <div class="chList" id="chList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const btn = (icon, label, action, cls = '') => `<button class="${cls}" aria-label="${label}" data-action="${action}"><svg><use href="#${icon}"/></svg></button>`;
+
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+
+// Favorites persist across reloads, keyed by user|url (mirrors IptvController's credKey).
+const FAVS_KEY = 'vysetv_favorite_portals';
+const favorites = new Set(JSON.parse(localStorage.getItem(FAVS_KEY) || '[]'));
+const saveFavorites = () => localStorage.setItem(FAVS_KEY, JSON.stringify([...favorites]));
+
+// Escape catalog data it before reusing it in the card markup.
+const cardHtml = (line, isNew = false) => {
+  const [name, url, exp, conn, fav, pass, user] = line.split('|');
+  const safeName = escapeHtml(name);
+  const safeUrl = escapeHtml(url || '');
+  const safePass = escapeHtml(pass);
+  const safeUser = escapeHtml(user || name);
+  const key = `${safeUser}|${safeUrl}`;
+  // credKey mirrors IptvPortal.credKey (Dart): '$username|$password'.toLowerCase() — the id
+  // account-sync records are keyed by. Needed on the card so a favorite toggle can push there.
+  const credKey = pass ? `${user || name}|${pass}`.toLowerCase() : '';
+  const isFav = fav === '1' || favorites.has(key);
+  // sortFavoritesFirst only reads the `favorites` Set — a card favorited via its own data
+  // (account sync, seed list) but not yet in that Set would show a gold star yet never sort up.
+  if (isFav && !favorites.has(key)) { favorites.add(key); saveFavorites(); }
+  return `<article class="card${isNew ? ' new' : ''}" data-key="${key}" data-cred="${escapeHtml(credKey)}" data-url="${safeUrl}" data-user="${safeUser}" data-pass="${safePass}" data-exp="${escapeHtml(exp || 'Unlimited')}"><div class="info"><h2>${safeName}</h2>
+    <p class="cred">Portal: ${safeUrl}</p><p class="cred">User: ${safeUser}</p><p class="cred">Pass: ${safePass || 'Unavailable'}</p>
+    <p class="url">${safeUrl ? 'http://' + safeUrl : '&nbsp;'}</p>
+    <p class="meta">${exp ? `Expires ${escapeHtml(exp)} &nbsp;·&nbsp; ${escapeHtml(conn)} connections` : '&nbsp;'}</p></div>
+    ${btn('copy', 'Copy', 'copy-one')}${btn('star', 'Favorite', 'fav-one', isFav ? 'fav' : '')}</article>`;
+};
+const grid = document.getElementById('grid');
+// Stable-sorts favorited cards (by data-key) to the top of a grid container.
+const sortFavoritesFirst = container => {
+  const cards = [...container.querySelectorAll('.card')];
+  cards.sort((a, b) => favorites.has(b.dataset.key) - favorites.has(a.dataset.key));
+  cards.forEach(c => container.appendChild(c));
+};
+
+const catalogCard = p => {
+  const host = p.url.replace(/^https?:\/\//, '');
+  return cardHtml(`${p.user}|${host}|Available|0/1||${p.pass}|${p.user}`);
+};
+
+// Mirrors IptvController's init(): a persisted library of portals is the real source of
+// truth (why the app shows the same list every launch, not a fresh random one). A live
+// verify scrape gives different random results depending on network luck, so an empty
+// library is seeded with the same fixed list the app shows, not re-scraped on every load.
+const LIBRARY_KEY = 'vysetv_portal_library';
+// Real demo accounts stripped for the public GitHub Pages copy — add your own via the UI.
+const DEFAULT_LIBRARY = [];
+const loadLibrary = () => { try { return JSON.parse(localStorage.getItem(LIBRARY_KEY) || '[]'); } catch (_) { return []; } };
+const saveLibrary = lines => localStorage.setItem(LIBRARY_KEY, JSON.stringify(lines));
+const addToLibrary = line => { const lib = loadLibrary(); lib.push(line); saveLibrary(lib); };
+
+// -- Account server: the same PocketBase instance the app syncs to (lib/data/server_config.dart,
+//    lib/data/account/account_sync.dart). Portals live in the 'user_items' collection as rows
+//    {user, kind:'iptv_portals', key:'p:<username|password, lowercased>', data:{...}, updated_ms,
+//    deleted} — see IptvStore.syncSnapshot/syncApply (lib/services/iptv/iptv_storage.dart).
+// This is a plain REST port (fetch, no PocketBase SDK): login, list, upsert — no live
+// subscription, no the app's two-way merge (last-write-wins on timestamp); add either if a
+// demo page genuinely needs to stay live-in-step with other devices.
+const ACCOUNT_SERVER = 'https://62-83-94-66.sslip.io';
+const AUTH_KEY = 'vysetv_account_auth'; // sessionStorage, not localStorage: closing the tab signs out, same as not leaving a demo page signed into a real account
+let auth = null;
+try { auth = JSON.parse(sessionStorage.getItem(AUTH_KEY) || 'null'); } catch (_) {}
+const accountIds = {}; // credKey -> user_items record id, for update vs. create
+const accountData = {}; // credKey -> last known full 'data' payload, so a fav toggle can resend it whole
+
+async function pbLogin(email, password) {
+  const res = await fetch(`${ACCOUNT_SERVER}/api/collections/users/auth-with-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identity: email, password }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || `Sign-in failed (${res.status})`);
+  return { token: body.token, userId: body.record.id, email: body.record.email };
+}
+
+async function pbListPortals() {
+  const filter = encodeURIComponent("kind='iptv_portals' && deleted=false");
+  const res = await fetch(`${ACCOUNT_SERVER}/api/collections/user_items/records?filter=${filter}&perPage=500`, {
+    headers: { Authorization: auth.token },
+  });
+  if (!res.ok) throw new Error(`Could not load account portals (${res.status})`);
+  const body = await res.json();
+  return body.items || [];
+}
+
+async function pbUpsertPortal(credKey, data) {
+  if (!auth) return;
+  accountData[credKey] = data;
+  const key = `p:${credKey}`;
+  const id = accountIds[key];
+  const body = { user: auth.userId, kind: 'iptv_portals', key, data, updated_ms: Date.now(), deleted: false };
+  const url = id
+    ? `${ACCOUNT_SERVER}/api/collections/user_items/records/${id}`
+    : `${ACCOUNT_SERVER}/api/collections/user_items/records`;
+  try {
+    const res = await fetch(url, {
+      method: id ? 'PATCH' : 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: auth.token },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) { const rec = await res.json(); accountIds[key] = rec.id; }
+  } catch (_) {} // offline/CORS: local state already updated, just doesn't reach the account this time
+}
+
+// Maps an account record's `data` payload to the same pipe-line format local rendering uses.
+function accountLine(data) {
+  const host = (data.url || '').replace(/^https?:\/\//, '');
+  const conn = `${data.active ?? '0'}/${data.max ?? '1'}`;
+  return `${data.name || data.username}|${host}|${data.expiry || 'Unlimited'}|${conn}|${data.fav ? '1' : ''}|${data.password || ''}|${data.username || ''}`;
+}
+
+async function loadFromAccount() {
+  const items = await pbListPortals();
+  for (const r of items) {
+    const credKey = (r.key || '').replace(/^p:/, '');
+    accountIds[`p:${credKey}`] = r.id;
+    accountData[credKey] = r.data || {};
+  }
+  return items.map(r => accountLine(r.data || {}));
+}
+
+const acctEmail = document.getElementById('acctEmail');
+const acctPassword = document.getElementById('acctPassword');
+const acctStatus = document.getElementById('acctStatus');
+// Declared before initializePortals() runs: a signed-in session calls this synchronously
+// on load, so (same TDZ trap as search() above) it must already exist.
+function setAccountUi() {
+  const signedIn = !!auth;
+  acctEmail.hidden = acctPassword.hidden = signedIn;
+  document.querySelector('[data-action="sign-in"]').hidden = signedIn;
+  document.querySelector('[data-action="sign-out"]').hidden = !signedIn;
+  acctStatus.hidden = !signedIn;
+  if (signedIn) acctStatus.textContent = `Signed in as ${auth.email}`;
+}
+setAccountUi();
+
+async function initializePortals() {
+  if (auth) {
+    setAccountUi();
+    setStatus('Loading your account portals…', { spin: true });
+    try {
+      const lines = await loadFromAccount();
+      grid.innerHTML = lines.map(l => cardHtml(l)).join('');
+      sortFavoritesFirst(grid);
+      search();
+      setStatus(`Loaded ${lines.length} portals from your account.`);
+      return;
+    } catch (e) {
+      setStatus(`Could not reach account server, showing local portals instead: ${e.message}`);
+      // falls through to the local library below
+    }
+  }
+
+  let library = loadLibrary();
+  if (!library.length) { library = DEFAULT_LIBRARY; saveLibrary(library); }
+  grid.innerHTML = library.map(l => cardHtml(l)).join('');
+  sortFavoritesFirst(grid);
+  search();
+  if (!auth) setStatus(`Loaded ${library.length} saved portals.`);
+}
+
+
+// -- wiring: mockup has no backend, so every action is a stub/local-only effect --
+// -- Find portals: real AJAX, mirrors IptvScraper + IptvVerifier --
+// 1. fetch() the real Cloud Vault catalog (gzip csv, CORS-open R2 bucket), decompress in-browser.
+// 2. fetch() player_api.php on each candidate host to verify it's alive (real cross-origin requests;
+//    most will fail/CORS-block from a browser, same as hitting random third-party IPTV panels would).
+const TARGET_ALIVE = 5;
+const PARALLEL = 4;
+const CLOUD_VAULT_PRIMARY = 'https://pub-38f23eb5f3304328b9774fadfa233a38.r2.dev/xtreamity-plus-db.csv.gz';
+const CLOUD_VAULT_BACKUP = 'https://s3.us-west-004.backblazeb2.com/Xtream-STBemu/xtreamity-plus-db.csv.gz';
+
+const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const formatExpiry = raw => {
+  const ts = parseInt(raw, 10);
+  if (!ts) return 'Unlimited';
+  const d = new Date(ts * 1000);
+  return `${String(d.getDate()).padStart(2, '0')} ${months[d.getMonth()]} ${d.getFullYear()}`;
+};
+
+function parseCsvLine(line) {
+  const res = []; let cur = ''; let inQ = false;
+  for (const ch of line) {
+    if (ch === '"') inQ = !inQ;
+    else if (ch === ',' && !inQ) { res.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  res.push(cur.trim());
+  return res;
+}
+
+let cachedCatalog = null; // [{url, user, pass}]
+async function loadCloudVaultCatalog() {
+  if (cachedCatalog) return cachedCatalog;
+  let bytes = null;
+  for (const url of [CLOUD_VAULT_PRIMARY, CLOUD_VAULT_BACKUP]) {
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.ok) { bytes = await res.arrayBuffer(); break; }
+    } catch (_) {}
+  }
+  if (!bytes) { cachedCatalog = []; return cachedCatalog; }
+
+  let text;
+  try {
+    const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    text = await new Response(ds).text();
+  } catch (_) {
+    text = new TextDecoder().decode(bytes); // DecompressionStream unsupported / not actually gzip
+  }
+
+  const seen = new Set();
+  const list = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    const [host, user, pass] = parseCsvLine(line);
+    if (!host || !(host.startsWith('http://') || host.startsWith('https://'))) continue;
+    if (!user || !pass) continue;
+    const key = (user + '|' + pass).toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push({ url: host.replace(/\/$/, ''), user, pass });
+  }
+  // Match the app: vault order isn't meaningful, so shuffle (Fisher-Yates).
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  cachedCatalog = list;
+  return list;
+}
+
+// -- Reddit source: mirrors IptvScraper's non-OAuth path (public .json listing, regex-mined
+//    credentials from post title/body). Skips the app's OAuth token dance (needs an embedded
+//    Reddit app secret — wrong to ship client-side) and its paste-site deep-link follow-up
+//    (another CORS-blocked fetch layer); add either if the public listing stops being enough.
+const REDDIT_SUBS = ['FreeIPTV', 'IPTVfree'];
+const JUNK_TOKENS = ['type=m3u', 'output=ts', 'password=', 'username=', 'password', 'username'];
+
+function cleanPortalUrl(raw) {
+  let clean = raw.replace(/\s+/g, '');
+  const qIdx = clean.indexOf('?');
+  if (qIdx >= 0) clean = clean.slice(0, qIdx);
+  if (clean.includes('@')) clean = 'http://' + clean.slice(clean.lastIndexOf('@') + 1);
+  clean = clean.replace(/\/(?:get|live|movie|series|portal|c|index|playlist|player_api|xmltv|index\.php|portal\.php)\.php$/i, '');
+  while (clean.endsWith('/')) clean = clean.slice(0, -1);
+  if (!clean.startsWith('http')) clean = 'http://' + clean;
+  return clean;
+}
+function cleanCred(raw) {
+  let s = raw.trim();
+  while (/^[=:➤•]/.test(s)) s = s.slice(1).trim();
+  const res = (s.split(/[\s\n&?|<>]/)[0] || '').trim();
+  return res.replace(/[,;]+$/, '');
+}
+function isJunkCode(text) {
+  const markers = ['Array.isArray', 'prototype.', 'function(', 'var ', 'const ', 'let ', 'return!', 'void ', '.message}', 'window.', 'document.'];
+  let hits = 0;
+  for (const m of markers) { if (text.includes(m)) hits++; if (hits >= 2) return true; }
+  return false;
+}
+function finalizePortal(acc, rawUrl, rawUser, rawPass, rawPort) {
+  let url = cleanPortalUrl(rawUrl);
+  const user = cleanCred(rawUser);
+  const pass = cleanCred(rawPass);
+  if (rawPort && !/:\d+$/.test(url)) {
+    const portNum = parseInt(rawPort, 10);
+    if (portNum > 0 && portNum <= 65535) url = `${url}:${portNum}`;
+  }
+  if (url.length < 10 || user.length < 3 || pass.length < 3) return;
+  if (user.includes('http') || pass.includes('http')) return;
+  const lu = user.toLowerCase(), lp = pass.toLowerCase();
+  if (/\.(php|ts|m3u8?|mp4)$/.test(lp) || lu.endsWith('.php') || lu === 'play') return;
+  for (const j of JUNK_TOKENS) { if (lu === j || lp === j || lu.includes(j) || lp.includes(j)) return; }
+  const key = `${user}|${pass}`.toLowerCase();
+  if (!acc.has(key)) acc.set(key, { url, user, pass });
+}
+// Ported from IptvScraper._extractPortals (Dart): same 5 patterns, minus Unicode
+// look-alike normalization and non-English field labels — add if real posts need them.
+function extractPortals(rawText) {
+  if (rawText.length < 10 || isJunkCode(rawText)) return [];
+  const t = rawText.replace(/&amp;/g, '&').replace(/&quot;/g, '"')
+    .replace(/<(?:p|br|div|li|h\d)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ' ');
+  const acc = new Map();
+  for (const m of t.matchAll(/(https?:\/\/[^?\s"'<]+)\?(?:[^\s"'<]*?&)?(?:username|user|usr|login|account)=([^&\s"'<]+)\s*&(?:[^\s"'<]*?&)?(?:password|pass|pwd)=([^&\s"'<]+)/gi))
+    finalizePortal(acc, m[1], m[2], m[3]);
+  for (const m of t.matchAll(/(https?:\/\/[^?\s"'<]+)\?(?:[^\s"'<]*?&)?(?:password|pass|pwd)=([^&\s"'<]+)\s*&(?:[^\s"'<]*?&)?(?:username|user|usr|login|account)=([^&\s"'<]+)/gi))
+    finalizePortal(acc, m[1], m[3], m[2]);
+  for (const m of t.matchAll(/(?:Portal(?:-URL)?|Host(?:\s*URL)?|Panel|Server|Real-URL|URL|M3U(?:-Link)?|Link|Servidor)\s*[:=➤\-•*|]?\s*(https?:\/\/[^\s<"'\n]+)[\s\S]{1,600}?(?:Username|User|Usr|Usuario|Login|Account)\s*[:=➤\-•*|]?\s*([^\s|<"'\n]+)[\s\S]{1,300}?(?:Password|Pass|Pwd|Senha|Contrase[ñn]a|Clave)\s*[:=➤\-•*|]?\s*([^\s|<"'\n]+)(?:[\s\S]{1,200}?(?:Port|Porta|Puerto)\s*[:=➤\-•*|]?\s*(\d+))?/gi))
+    finalizePortal(acc, m[1], m[2], m[3], m[4]);
+  for (const m of t.matchAll(/(https?:\/\/[^\s/]+(?::\d+)?)\/(?:live|movie|series)\/([^/\s]+)\/([^/\s]+)\/\d+/gi))
+    finalizePortal(acc, m[1], m[2], m[3]);
+  for (const m of t.matchAll(/(?:^|\n)\s*(https?:\/\/[a-zA-Z0-9.\-_]+(?::\d+)?(?:\/[^\s:|,\t\n]*)?)\s*[:|,\t ]\s*([a-zA-Z0-9_\-.@]+)\s*[:|,\t ]\s*([a-zA-Z0-9_\-.@!#$%^&*+=]+)/gm))
+    finalizePortal(acc, m[1], m[2], m[3]);
+  return [...acc.values()];
+}
+
+let cachedRedditCatalog = null; // [{url, user, pass}]
+async function loadRedditCatalog() {
+  if (cachedRedditCatalog) return cachedRedditCatalog;
+  const acc = new Map();
+  for (const sub of REDDIT_SUBS) {
+    try {
+      const res = await fetch(`https://www.reddit.com/r/${sub}/new.json?limit=100&raw_json=1`, { headers: { Accept: 'application/json' } });
+      if (!res.ok) continue;
+      const data = await res.json();
+      for (const post of data?.data?.children || []) {
+        const d = post.data || {};
+        const body = `${d.title || ''} ${d.selftext || ''}`.trim();
+        for (const p of extractPortals(body)) {
+          const key = `${p.user}|${p.pass}`.toLowerCase();
+          if (!acc.has(key)) acc.set(key, p);
+        }
+      }
+    } catch (_) {} // CORS-block/network error — same as the app's fallback hitting old.reddit.com from a browser would
+  }
+  cachedRedditCatalog = [...acc.values()];
+  return cachedRedditCatalog;
+}
+
+const SOURCES = { cloud: 'Cloud Vault', reddit: 'Reddit' };
+let scrapeSource = 'cloud';
+const getCatalog = () => scrapeSource === 'cloud' ? loadCloudVaultCatalog() : loadRedditCatalog();
+const sourceCache = () => scrapeSource === 'cloud' ? cachedCatalog : cachedRedditCatalog;
+
+// Real cross-origin AJAX call to the candidate's Xtream-Codes endpoint.
+async function verifyPortal(p) {
+  const url = `${p.url}/player_api.php?username=${encodeURIComponent(p.user)}&password=${encodeURIComponent(p.pass)}`;
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, headers: { 'Accept': 'application/json,*/*' } });
+    if (!res.ok) return null;
+    const root = await res.json();
+    const info = root.user_info || root;
+    const auth = String(info.auth ?? '');
+    const status = String(info.status ?? '').toLowerCase();
+    if (!(auth === '1' || status === 'active' || 'user_info' in root)) return null;
+    return {
+      name: info.username || p.user,
+      url: p.url, user: p.user, pass: p.pass,
+      exp: formatExpiry(info.exp_date),
+      max: info.max_connections ?? '1',
+      active: info.active_cons ?? '0',
+    };
+  } catch (_) {
+    return null; // network error / CORS block / timeout — treated as dead, same as the real client
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+let catalogOffset = 0;
+const statusEl = document.getElementById('status');
+let scraping = false;
+const setStatus = (text, { spin = false, more = false } = {}) => {
+  statusEl.innerHTML = (spin ? '<span class="spin"></span>' : '') + `<span>${text}</span>` +
+    (more ? ' <button class="more" data-action="get-more">Get more</button>' : '');
+};
+
+// Searches the whole Cloud Vault catalog, not just the cards already on screen.
+// Declared before initializePortals() runs: its persisted-library path calls search()
+// synchronously, so search's own consts/function must already exist (no TDZ).
+const SEARCH_LIMIT = 200; // ponytail: render cap, paginate if anyone needs match 201+
+const searchEl = document.getElementById('search');
+const results = document.getElementById('results');
+function search() {
+  const q = searchEl.value.trim().toLowerCase();
+  results.hidden = !q;
+  grid.hidden = !!q;
+  if (!q) return;
+  const catalog = sourceCache() || [];
+  const hits = catalog.filter(p => `${p.url} ${p.user} ${p.pass}`.toLowerCase().includes(q));
+  const shown = hits.slice(0, SEARCH_LIMIT);
+  results.innerHTML = `<p class="count">${hits.length} matches in ${catalog.length} ${SOURCES[scrapeSource]} portals${sourceCache() ? '' : ' (still loading)'}${hits.length > shown.length ? ` (showing first ${shown.length})` : ''}</p>` +
+    shown.map(catalogCard).join('');
+  sortFavoritesFirst(results);
+}
+searchEl.addEventListener('input', search);
+
+const portalsReady = initializePortals();
+
+async function findPortals(getMore = false) {
+  if (scraping) return;
+  scraping = true;
+  setStatus(getMore ? 'Searching for more…' : 'Finding live portals…', { spin: true });
+
+  const catalog = await getCatalog();
+  if (catalog.length === 0) {
+    scraping = false;
+    setStatus(`Could not reach ${SOURCES[scrapeSource]} catalog (network/CORS blocked, or no credentials found).`);
+    return;
+  }
+
+  const batch = catalog.slice(catalogOffset, catalogOffset + 60);
+  catalogOffset += batch.length;
+  const exhausted = catalogOffset >= catalog.length;
+
+  const newAlive = [];
+  let checked = 0;
+  let nextIdx = 0;
+  let stop = false;
+  const worker = async () => {
+    while (!stop) {
+      const idx = nextIdx++;
+      if (idx >= batch.length) return;
+      const v = await verifyPortal(batch[idx]);
+      checked++;
+      if (v && newAlive.length < TARGET_ALIVE) {
+        newAlive.push(v);
+        const host = v.url.replace(/^https?:\/\//, '');
+        const line = `${v.name}|${host}|${v.exp}|${v.active}/${v.max}|1|${v.pass}|${v.user}`;
+        grid.insertAdjacentHTML('beforeend', cardHtml(line, true));
+        sortFavoritesFirst(grid);
+        if (auth) {
+          const credKey = `${v.user}|${v.pass}`.toLowerCase();
+          pbUpsertPortal(credKey, { url: v.url, username: v.user, password: v.pass, source: 'Cloud Vault', name: v.name, expiry: v.exp, max: v.max, active: v.active, fav: true });
+        } else {
+          addToLibrary(line); // persist locally, so this verified portal survives a reload like the app does
+        }
+      }
+      setStatus(`Verifying ${checked} / ${batch.length} · alive ${newAlive.length} / ${TARGET_ALIVE}`, { spin: true });
+      if (newAlive.length >= TARGET_ALIVE) { stop = true; return; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, batch.length) }, worker));
+
+  scraping = false;
+  if (newAlive.length === 0) {
+    setStatus(exhausted ? 'No live portals found in this source.' : 'No new live portals. Try Get More.', { more: !exhausted });
+  } else {
+    const hit = newAlive.length >= TARGET_ALIVE;
+    setStatus(`Found ${newAlive.length} live portals${hit ? '.' : exhausted ? ' (source exhausted).' : ' (stopped early).'}`, { more: !exhausted });
+  }
+}
+
+document.getElementById('accountBar').addEventListener('click', async e => {
+  if (e.target.closest('[data-action="sign-in"]')) {
+    const email = acctEmail.value.trim(), password = acctPassword.value;
+    if (!email || !password) return;
+    acctStatus.hidden = false;
+    acctStatus.textContent = 'Signing in…';
+    try {
+      auth = await pbLogin(email, password);
+      sessionStorage.setItem(AUTH_KEY, JSON.stringify(auth));
+      acctPassword.value = '';
+      setAccountUi();
+      await initializePortals();
+    } catch (err) {
+      acctStatus.hidden = false;
+      acctStatus.textContent = err.message;
+    }
+  } else if (e.target.closest('[data-action="sign-out"]')) {
+    auth = null;
+    sessionStorage.removeItem(AUTH_KEY);
+    for (const k of Object.keys(accountIds)) delete accountIds[k];
+    for (const k of Object.keys(accountData)) delete accountData[k];
+    setAccountUi();
+    await initializePortals();
+  }
+});
+
+const sourceLabel = document.getElementById('sourceLabel');
+document.getElementById('bar').addEventListener('click', e => {
+  if (e.target.closest('[data-action="find-portals"]')) findPortals();
+  if (e.target.closest('[data-action="source"]')) {
+    scrapeSource = scrapeSource === 'cloud' ? 'reddit' : 'cloud';
+    sourceLabel.textContent = SOURCES[scrapeSource];
+    catalogOffset = 0;
+    getCatalog(); // fire-and-forget: warm the cache so search works without pressing Find portals
+    search();
+  }
+});
+
+statusEl.addEventListener('click', e => {
+  if (e.target.closest('[data-action="get-more"]')) findPortals(true);
+});
+
+[grid, results].forEach(el => el.addEventListener('click', e => {
+  const b = e.target.closest('button[data-action]');
+  if (!b) {
+    const card = e.target.closest('.card');
+    if (card) openDetail(card);
+    return;
+  }
+  const card = b.closest('.card');
+  if (b.dataset.action === 'fav-one') {
+    const key = card.dataset.key;
+    b.classList.toggle('fav');
+    const nowFav = favorites.has(key) ? (favorites.delete(key), false) : (favorites.add(key), true);
+    saveFavorites();
+    sortFavoritesFirst(card.parentElement);
+    const credKey = card.dataset.cred;
+    if (auth && credKey && accountData[credKey]) {
+      pbUpsertPortal(credKey, { ...accountData[credKey], fav: nowFav });
+    }
+  } else if (b.dataset.action === 'copy-one') {
+    const text = [...card.querySelectorAll('.info > :not(.meta)')].map(el => el.textContent.trim()).join('\n');
+    navigator.clipboard.writeText(text).then(() => alert('Copied:\n' + text), () => alert('Copy failed.'));
+  }
+}));
+
+// -- Channel browser: ports IptvClient (lib/services/iptv/iptv_network.dart) — same
+//    player_api.php actions (get_live/vod/series_categories, get_live/vod_streams,
+//    get_series), same stream URL shape (/live|movie|series/user/pass/id.ext).
+//    Skipped: get_series_info (episode list — series rows don't drill down here),
+//    get_short_epg ("No guide" is always shown, like the app before EPG loads),
+//    and per-channel favorites aren't synced to the account — session-only.
+const XTREAM_ACTIONS = {
+  live: ['get_live_categories', 'get_live_streams'],
+  vod: ['get_vod_categories', 'get_vod_streams'],
+  series: ['get_series_categories', 'get_series'],
+};
+const detail = document.getElementById('detail');
+const detailName = document.getElementById('detailName');
+const detailSub = document.getElementById('detailSub');
+const detailFav = document.getElementById('detailFav');
+const catList = document.getElementById('catList');
+const catCount = document.getElementById('catCount');
+const catSearch = document.getElementById('catSearch');
+const chList = document.getElementById('chList');
+const chTitle = document.getElementById('chTitle');
+const chCount = document.getElementById('chCount');
+const chSearch = document.getElementById('chSearch');
+
+let detailPortal = null;
+let detailKind = 'live';
+let detailCats = {};    // kind -> categories array (raw player_api objects)
+let detailStreams = {}; // kind -> streams array (raw player_api objects, every category)
+let detailCategoryId = 'all'; // 'all' | 'fav' | a category_id
+let episodeView = null; // {seriesName, episodes} when drilled into a series' episode list
+const CH_PAGE_SIZE = 300;
+let chRenderLimit = CH_PAGE_SIZE; // how many of the filtered list are rendered; grows on scroll
+let chFilteredCount = 0; // total matching the current category/search, set by renderChannels
+const detailFavChannels = new Set(); // `${kind}:${streamId}`, session-only
+
+async function xtreamFetchRaw(portal, action, params = {}) {
+  const qs = new URLSearchParams({ username: portal.user, password: portal.pass, action, ...params });
+  const res = await fetch(`${portal.url}/player_api.php?${qs}`, { headers: { Accept: 'application/json,*/*' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+async function xtreamFetch(portal, action) {
+  const data = await xtreamFetchRaw(portal, action);
+  if (!Array.isArray(data)) throw new Error(`panel returned non-list response: ${JSON.stringify(data).slice(0, 200)}`);
+  return data;
+}
+
+function streamIdOf(kind, raw) {
+  const id = kind === 'series' ? raw.series_id : raw.stream_id;
+  return (id ?? raw.id ?? '').toString();
+}
+function streamUrlOf(portal, kind, raw) {
+  const user = encodeURIComponent(portal.user), pass = encodeURIComponent(portal.pass);
+  const id = streamIdOf(kind, raw);
+  if (kind === 'live') return `${portal.url}/live/${user}/${pass}/${id}.ts`;
+  if (kind === 'vod') return `${portal.url}/movie/${user}/${pass}/${id}.${raw.container_extension || 'mp4'}`;
+  return null; // series: per-episode URL only, see episodeUrl()
+}
+function episodeUrl(portal, ep) {
+  const user = encodeURIComponent(portal.user), pass = encodeURIComponent(portal.pass);
+  return `${portal.url}/series/${user}/${pass}/${ep.id}.${ep.containerExt}`;
+}
+
+// Keeps the address bar in sync with what's on screen (replaceState: no extra back-button
+// entry per click) so the current portal/tab can be reloaded, bookmarked or shared directly —
+// the mirror of the ?portal=&kind= read on load, below.
+function syncUrlState() {
+  const params = new URLSearchParams();
+  if (detailPortal) { params.set('portal', detailPortal.user); params.set('kind', detailKind); }
+  const qs = params.toString();
+  history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
+}
+
+function openDetail(card, initialKind = 'live') {
+  // card.dataset.url is the bare host (cards show it without a scheme); player_api.php needs
+  // a scheme or fetch() rejects it outright ("URL scheme ... is not supported").
+  const rawUrl = card.dataset.url || '';
+  const url = rawUrl && !/^https?:\/\//i.test(rawUrl) ? `http://${rawUrl}` : rawUrl;
+  detailPortal = { url, user: card.dataset.user, pass: card.dataset.pass, name: card.querySelector('h2').textContent, exp: card.dataset.exp, favKey: card.dataset.key };
+  if (!detailPortal.url || !detailPortal.user) return;
+  detailKind = initialKind;
+  detailCats = {}; detailStreams = {}; detailCategoryId = 'all';
+  detailFavChannels.clear();
+  detailName.textContent = detailPortal.name;
+  detailFav.classList.toggle('fav', favorites.has(detailPortal.favKey));
+  document.querySelectorAll('.detailTabs .tab').forEach(t => t.classList.toggle('active', t.dataset.kind === initialKind));
+  catSearch.value = ''; chSearch.value = '';
+  episodeView = null;
+  chRenderLimit = CH_PAGE_SIZE;
+  document.getElementById('bar').hidden = document.getElementById('accountBar').hidden = document.getElementById('status').hidden = grid.hidden = results.hidden = true;
+  detail.hidden = false;
+  syncUrlState();
+  loadDetailKind(initialKind);
+}
+
+function closeDetail() {
+  episodeView = null;
+  detail.hidden = true;
+  detailPortal = null;
+  syncUrlState();
+  document.getElementById('bar').hidden = document.getElementById('accountBar').hidden = document.getElementById('status').hidden = false;
+  grid.hidden = !!searchEl.value.trim();
+  results.hidden = !searchEl.value.trim();
+}
+
+async function loadDetailKind(kind) {
+  detailKind = kind;
+  detailCategoryId = 'all';
+  if (detailStreams[kind]) { renderCategories(); renderChannels(); return; }
+  catList.innerHTML = chList.innerHTML = '<p style="padding:14px 16px;color:#888;font-size:13px">Loading…</p>';
+  detailSub.textContent = 'Loading…';
+  const [catAction, streamAction] = XTREAM_ACTIONS[kind];
+  try {
+    const [cats, streams] = await Promise.all([
+      xtreamFetch(detailPortal, catAction),
+      xtreamFetch(detailPortal, streamAction),
+    ]);
+    detailCats[kind] = cats;
+    detailStreams[kind] = streams;
+  } catch (e) {
+    detailCats[kind] = []; detailStreams[kind] = [];
+    catList.innerHTML = `<p style="padding:14px 16px;color:#e5383b;font-size:13px">Could not load categories: ${escapeHtml(e.message)}</p>`;
+    chList.innerHTML = '';
+    detailSub.textContent = detailPortal.exp ? `Expires ${detailPortal.exp}` : '';
+    return;
+  }
+  detailSub.textContent = `${detailPortal.exp ? `Expires ${detailPortal.exp}` : ''} · ${detailStreams[kind].length.toLocaleString()} channels`;
+  renderCategories();
+  renderChannels();
+}
+
+function categoryCounts() {
+  const counts = {};
+  for (const s of detailStreams[detailKind] || []) {
+    const id = (s.category_id ?? '').toString();
+    counts[id] = (counts[id] || 0) + 1;
+  }
+  return counts;
+}
+
+function renderCategories() {
+  const q = catSearch.value.trim().toLowerCase();
+  const counts = categoryCounts();
+  const total = (detailStreams[detailKind] || []).length;
+  const favCount = [...detailFavChannels].filter(k => k.startsWith(`${detailKind}:`)).length;
+  const cats = (detailCats[detailKind] || [])
+    .filter(c => !q || (c.category_name || '').toLowerCase().includes(q));
+  catCount.textContent = `${(detailCats[detailKind] || []).length} categories`;
+  const row = (id, name, count, active) =>
+    `<div class="catRow${active ? ' active' : ''}" data-cat="${escapeHtml(id)}">${escapeHtml(name)}<span class="n">${count}</span></div>`;
+  catList.innerHTML =
+    row('fav', '★ Favorites', favCount, detailCategoryId === 'fav') +
+    row('all', 'All channels', total, detailCategoryId === 'all') +
+    cats.map(c => row(c.category_id, c.category_name || c.category_id, counts[(c.category_id ?? '').toString()] || 0, detailCategoryId === (c.category_id ?? '').toString())).join('');
+}
+
+function renderChannels() {
+  if (detailKind === 'series' && episodeView) { renderEpisodes(); return; }
+  const q = chSearch.value.trim().toLowerCase();
+  const all = detailStreams[detailKind] || [];
+  let list;
+  let title;
+  if (detailCategoryId === 'all') { list = all; title = 'All channels'; }
+  else if (detailCategoryId === 'fav') {
+    list = all.filter(s => detailFavChannels.has(`${detailKind}:${streamIdOf(detailKind, s)}`));
+    title = 'Favorites';
+  } else {
+    list = all.filter(s => (s.category_id ?? '').toString() === detailCategoryId);
+    const cat = (detailCats[detailKind] || []).find(c => (c.category_id ?? '').toString() === detailCategoryId);
+    title = cat ? (cat.category_name || detailCategoryId) : detailCategoryId;
+  }
+  if (q) list = list.filter(s => (s.name || s.title || '').toLowerCase().includes(q));
+  chTitle.textContent = title;
+  chCount.textContent = `${list.length} channels`;
+  // Some categories (notably "All channels") run to 100,000+ items — rendering that many
+  // poster cards in one shot was freezing the whole page (confirmed live: UI unresponsive,
+  // even clicks not registering). Render a page at a time; scrolling near the bottom loads
+  // the next page (see the chList 'scroll' listener below), rather than a flat hard cap.
+  chFilteredCount = list.length;
+  const shownList = list.slice(0, chRenderLimit);
+  const moreNote = list.length > shownList.length
+    ? `<p style="padding:10px 16px;color:#888;font-size:12px;grid-column:1/-1">Showing ${shownList.length} of ${list.length.toLocaleString()} — scroll for more.</p>`
+    : '';
+  chList.innerHTML = moreNote + shownList.map(s => {
+    const id = streamIdOf(detailKind, s);
+    const name = escapeHtml(s.name || s.title || id);
+    const poster = escapeHtml(s.stream_icon || s.cover || '');
+    const isFav = detailFavChannels.has(`${detailKind}:${id}`);
+    // Series has no media of its own — clicking it drills into its episode list instead.
+    const url = detailKind === 'series' ? null : streamUrlOf(detailPortal, detailKind, s);
+    return `<div class="posterCard" ${url ? '' : `data-series="${escapeHtml(id)}"`}>
+      ${poster ? `<img class="poster" src="${poster}" loading="lazy" onerror="this.remove()">` : '<div class="poster"></div>'}
+      <div class="title">${name}</div>
+      <button class="fav${isFav ? ' fav-on' : ''}" data-fav="${escapeHtml(id)}" aria-label="Favorite">${btnStar()}</button>
+      ${url ? `<button class="copyBtn" data-copy-url="${escapeHtml(url)}">Copy URL</button>` : ''}
+    </div>`;
+  }).join('') || '<p style="padding:14px 16px;color:#888;font-size:13px;grid-column:1/-1">No channels in this category.</p>';
+}
+
+async function openSeriesEpisodes(seriesRaw) {
+  const seriesName = seriesRaw.name || seriesRaw.title || '';
+  chTitle.textContent = seriesName;
+  chList.innerHTML = '<p style="padding:14px 16px;color:#888;font-size:13px;grid-column:1/-1">Loading episodes…</p>';
+  try {
+    // Ports IptvNetwork.seriesEpisodes (lib/services/iptv/iptv_network.dart): get_series_info
+    // groups episodes by season under `episodes`, keyed by season number as a string.
+    const data = await xtreamFetchRaw(detailPortal, 'get_series_info', { series_id: streamIdOf('series', seriesRaw) });
+    const episodes = [];
+    Object.entries(data.episodes || {}).forEach(([seasonKey, arr]) => {
+      const season = Number(seasonKey) || 0;
+      (arr || []).forEach(o => episodes.push({
+        id: o.id, title: o.title || '', containerExt: o.container_extension || 'mp4',
+        season, episode: Number(o.episode_num) || 0,
+        image: (o.info && o.info.movie_image) || '',
+      }));
+    });
+    episodes.sort((a, b) => a.season - b.season || a.episode - b.episode);
+    episodeView = { seriesName, episodes };
+    renderChannels();
+  } catch (e) {
+    chList.innerHTML = `<p style="padding:14px 16px;color:#e5383b;font-size:13px;grid-column:1/-1">Could not load episodes: ${escapeHtml(e.message)}</p>`;
+  }
+}
+
+function renderEpisodes() {
+  const { seriesName, episodes } = episodeView;
+  chTitle.textContent = seriesName;
+  chCount.textContent = `${episodes.length} episodes`;
+  let lastSeason = null;
+  const cards = episodes.map(ep => {
+    const label = ep.season !== lastSeason ? (lastSeason = ep.season, `<div class="epLabel">Season ${ep.season}</div>`) : '';
+    const url = episodeUrl(detailPortal, ep);
+    return label + `<div class="posterCard">
+      ${ep.image ? `<img class="poster" src="${escapeHtml(ep.image)}" loading="lazy" onerror="this.remove()">` : '<div class="poster"></div>'}
+      <div class="title">Ep ${ep.episode}: ${escapeHtml(ep.title)}</div>
+      <button class="copyBtn" data-copy-url="${escapeHtml(url)}">Copy URL</button>
+    </div>`;
+  }).join('');
+  chList.innerHTML = '<div class="backRow" data-action="back-episodes">&larr; Back to series</div>' +
+    (cards || '<p style="padding:14px 16px;color:#888;font-size:13px;grid-column:1/-1">No episodes found.</p>');
+}
+const btnStar = () => `<svg width="16" height="16"><use href="#star"/></svg>`;
+
+document.getElementById('detail').addEventListener('click', e => {
+  if (e.target.closest('[data-action="back"]')) { closeDetail(); return; }
+  const copyBtn = e.target.closest('[data-copy-url]');
+  if (copyBtn) {
+    navigator.clipboard?.writeText(copyBtn.dataset.copyUrl).then(() => {
+      const prev = copyBtn.textContent;
+      copyBtn.textContent = 'Copied!';
+      setTimeout(() => { copyBtn.textContent = prev; }, 1500);
+    }).catch(() => { copyBtn.textContent = 'Copy failed'; });
+    return;
+  }
+  if (e.target.closest('#detailFav')) {
+    const key = detailPortal.favKey;
+    const nowFav = favorites.has(key) ? (favorites.delete(key), false) : (favorites.add(key), true);
+    saveFavorites();
+    detailFav.classList.toggle('fav', nowFav);
+    return;
+  }
+  const tab = e.target.closest('.tab');
+  if (tab) {
+    document.querySelectorAll('.detailTabs .tab').forEach(t => t.classList.toggle('active', t === tab));
+    catSearch.value = ''; chSearch.value = '';
+    episodeView = null;
+    chRenderLimit = CH_PAGE_SIZE;
+    loadDetailKind(tab.dataset.kind);
+    syncUrlState();
+    return;
+  }
+  const favBtn = e.target.closest('[data-fav]');
+  if (favBtn) {
+    const k = `${detailKind}:${favBtn.dataset.fav}`;
+    if (detailFavChannels.has(k)) detailFavChannels.delete(k); else detailFavChannels.add(k);
+    renderCategories();
+    renderChannels();
+    return;
+  }
+  const catRow = e.target.closest('.catRow');
+  if (catRow) {
+    detailCategoryId = catRow.dataset.cat;
+    chSearch.value = '';
+    episodeView = null;
+    chRenderLimit = CH_PAGE_SIZE;
+    renderCategories();
+    renderChannels();
+    return;
+  }
+  const backEp = e.target.closest('[data-action="back-episodes"]');
+  if (backEp) { episodeView = null; renderChannels(); return; }
+  const seriesCard = e.target.closest('[data-series]');
+  if (seriesCard) {
+    const raw = (detailStreams[detailKind] || []).find(s => streamIdOf(detailKind, s) === seriesCard.dataset.series);
+    if (raw) openSeriesEpisodes(raw);
+  }
+});
+catSearch.addEventListener('input', renderCategories);
+chSearch.addEventListener('input', () => { chRenderLimit = CH_PAGE_SIZE; renderChannels(); });
+// Infinite scroll: load the next page once the user scrolls near the bottom of the grid.
+chList.addEventListener('scroll', () => {
+  if (chRenderLimit >= chFilteredCount) return;
+  if (chList.scrollTop + chList.clientHeight < chList.scrollHeight - 300) return;
+  chRenderLimit += CH_PAGE_SIZE;
+  renderChannels();
+});
+
+// Direct link into a portal's browser via URL: ?portal=<username>&kind=vod opens straight to
+// that portal's Movies/Live/Series grid instead of starting from the account list — handy
+// for sharing a link or reopening the same screen without reclicking through from scratch.
+(async () => {
+  const params = new URLSearchParams(location.search);
+  const portalName = params.get('portal');
+  if (!portalName) return;
+  await portalsReady;
+  const card = [...grid.querySelectorAll('.card')]
+    .find(c => (c.dataset.user || '').toLowerCase() === portalName.toLowerCase());
+  if (!card) return;
+  // Pass the kind straight into openDetail instead of opening 'live' then clicking a tab
+  // afterward — that used to fire two concurrent loadDetailKind() calls racing to render.
+  const kind = params.get('kind');
+  openDetail(card, kind === 'vod' || kind === 'series' ? kind : 'live');
+})();
+</script>
+</body>
+</html>
