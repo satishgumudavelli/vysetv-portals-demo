@@ -1,0 +1,20 @@
+index.html
+  s_44ae24007dee41::t_6124ba51636941 256
+  s_44ae24007dee41::t_3757588247df34 47-60,122,130-146,207-219,251-255,257-262,536,670,680-732,755-764,807,1025-1026,1030-1038
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9c747f6f3cca6286c81732e884dd83f8bed2b845",
+  "prompts": {},
+  "sessions": {
+    "s_44ae24007dee41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f48c12b3-ab48-451f-a44d-9f62cdc91f8c",
+        "model": "claude-sonnet-5"
+      },
+      "human_author": "satish.gumudavelli <satish.gumudavelli@kitchen365.com>"
+    }
+  }
+}
