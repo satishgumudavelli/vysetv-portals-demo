@@ -1,0 +1,19 @@
+index.html
+  s_44ae24007dee41::t_285e54e47e417c 1-974
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "19f5aec856b803600fe9faedc1d14e18e80104c3",
+  "prompts": {},
+  "sessions": {
+    "s_44ae24007dee41": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f48c12b3-ab48-451f-a44d-9f62cdc91f8c",
+        "model": "unknown"
+      },
+      "human_author": "satish.gumudavelli <satish.gumudavelli@kitchen365.com>"
+    }
+  }
+}
